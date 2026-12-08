@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Password Generator — SensiCode99 Tools</title>
+<style>
+:root{--bg:#0b0f17;--panel:#121828;--panel2:#0f1422;--border:#232b42;--text:#e7eaf3;--muted:#8b93a7;--accent:#7c5cff;--accent2:#9d86ff;--good:#2fbf71;--warn:#ffb84d;--bad:#ff5c7a;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.5}
+.wrap{max-width:760px;margin:0 auto;padding:32px 20px 64px}
+a.back{color:var(--muted);text-decoration:none;font-size:14px}
+a.back:hover{color:var(--accent2)}
+h1{font-size:28px;margin:10px 0 4px}
+.sub{color:var(--muted);margin:0 0 24px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:12px 0}
+label{font-size:14px}
+input[type=range]{flex:1;min-width:180px;accent-color:var(--accent)}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;vertical-align:-3px}
+select{background:var(--panel2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px 10px;font-size:14px}
+button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:600;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--text);padding:6px 12px;font-size:13px}
+.pw{display:flex;gap:10px;align-items:center;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:8px 0}
+.pw code{font-family:var(--mono);font-size:14.5px;word-break:break-all;flex:1}
+.meterWrap{margin:16px 0 4px}
+.meter{height:10px;background:var(--panel2);border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.meterBar{height:100%;width:0%;background:var(--bad);transition:width .2s,background .2s}
+.meterLabel{font-size:13.5px;color:var(--muted);margin-top:6px}
+.meterLabel strong{color:var(--text)}
+.lenVal{font-family:var(--mono);font-weight:700;color:var(--accent2);min-width:2ch;text-align:right}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="../">← All tools</a>
+  <h1>🔑 Password Generator</h1>
+  <p class="sub">Generated locally with your browser's cryptographic random number generator. Nothing is sent anywhere.</p>
+
+  <div class="panel">
+    <div class="row">
+      <label for="len">Length</label>
+      <input type="range" id="len" min="8" max="64" value="20">
+      <span class="lenVal" id="lenVal">20</span>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="optLower" checked> abc — lowercase</label>
+      <label><input type="checkbox" id="optUpper" checked> ABC — uppercase</label>
+      <label><input type="checkbox" id="optDigits" checked> 123 — digits</label>
+      <label><input type="checkbox" id="optSymbols"> #$&amp; — symbols</label>
+    </div>
+    <div class="row">
+      <label for="count">How many</label>
+      <select id="count">
+        <option value="1" selected>1 password</option>
+        <option value="5">5 passwords</option>
+      </select>
+      <button id="btnGen">Generate</button>
+    </div>
+    <div class="meterWrap">
+      <div class="meter"><div class="meterBar" id="meterBar"></div></div>
+      <div class="meterLabel" id="meterLabel">Strength: —</div>
+    </div>
+    <div id="results"></div>
+  </div>
+</div>
+
+<script>
+var PW_SETS = {
+  lower: 'abcdefghijklmnopqrstuvwxyz',
+  upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+  digits: '0123456789',
+  symbols: '!@#$%^&*()-_=+[]{};:,.<>?'
+};
+function passwordPool(opts) {
+  var pool = '';
+  if (opts.lower) pool += PW_SETS.lower;
+  if (opts.upper) pool += PW_SETS.upper;
+  if (opts.digits) pool += PW_SETS.digits;
+  if (opts.symbols) pool += PW_SETS.symbols;
+  return pool;
+}
+function genPassword(len, opts) {
+  var pool = passwordPool(opts);
+  if (!pool || len < 1) return '';
+  var out = '';
+  var max = Math.floor(256 / pool.length) * pool.length; // rejection sampling: no modulo bias
+  while (out.length < len) {
+    var bytes = new Uint8Array(len * 2);
+    crypto.getRandomValues(bytes);
+    for (var i = 0; i < bytes.length && out.length < len; i++) {
+      if (bytes[i] < max) out += pool[bytes[i] % pool.length];
+    }
+  }
+  return out;
+}
+function passwordEntropy(len, opts) {
+  var pool = passwordPool(opts);
+  if (!pool) return 0;
+  return Math.round(len * (Math.log(pool.length) / Math.log(2)));
+}
+function strengthLabel(bits) {
+  if (bits < 40) return 'Weak';
+  if (bits < 60) return 'Fair';
+  if (bits < 80) return 'Strong';
+  return 'Excellent';
+}
+
+if (typeof document !== 'undefined') {
+  var $ = function (id) { return document.getElementById(id); };
+  function opts() {
+    return { lower: $('optLower').checked, upper: $('optUpper').checked, digits: $('optDigits').checked, symbols: $('optSymbols').checked };
+  }
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t);
+  }
+  function generate() {
+    var o = opts();
+    var len = parseInt($('len').value, 10);
+    var count = parseInt($('count').value, 10);
+    var box = $('results');
+    box.innerHTML = '';
+    if (!passwordPool(o)) {
+      $('meterLabel').textContent = 'Strength: pick at least one character set.';
+      $('meterBar').style.width = '0%';
+      return;
+    }
+    for (var i = 0; i < count; i++) {
+      var pw = genPassword(len, o);
+      var div = document.createElement('div');
+      div.className = 'pw';
+      var code = document.createElement('code');
+      code.textContent = pw;
+      var btn = document.createElement('button');
+      btn.className = 'ghost';
+      btn.textContent = 'Copy';
+      (function (text, b) {
+        b.addEventListener('click', function () { copyText(text); b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = 'Copy'; }, 1200); });
+      })(pw, btn);
+      div.appendChild(code);
+      div.appendChild(btn);
+      box.appendChild(div);
+    }
+    var bits = passwordEntropy(len, o);
+    var pct = Math.min(100, Math.round(bits / 128 * 100));
+    var bar = $('meterBar');
+    bar.style.width = pct + '%';
+    bar.style.background = bits < 40 ? 'var(--bad)' : bits < 60 ? 'var(--warn)' : 'var(--good)';
+    $('meterLabel').innerHTML = 'Strength: <strong>' + strengthLabel(bits) + '</strong> — about ' + bits + ' bits of entropy';
+  }
+  $('len').addEventListener('input', function () { $('lenVal').textContent = $('len').value; generate(); });
+  ['optLower', 'optUpper', 'optDigits', 'optSymbols', 'count'].forEach(function (id) { $(id).addEventListener('change', generate); });
+  $('btnGen').addEventListener('click', generate);
+  generate();
+}
+</script>
+</body>
+</html>
